@@ -1,10 +1,6 @@
 <div align="center">
 
-<img src="docs/icon.png" width="132" alt="Design Desk icon" />
-
-# Design Desk
-
-**A quiet desktop workspace for design work: projects, process, references and reflection, all in one place and all on your machine.**
+<img src="docs/banner.png" alt="Design Desk: a quiet desktop workspace for design work, all on your machine" />
 
 Design tools are great at making things and bad at remembering why. Design Desk keeps the thinking around the work: the brief, the research, the process you followed, the decisions you made and what you learned. No accounts, no cloud, no subscription.
 
