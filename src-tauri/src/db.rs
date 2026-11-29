@@ -31,6 +31,13 @@ pub fn open(path: &Path) -> Res<Connection> {
     Ok(conn)
 }
 
+#[cfg(test)]
+pub fn migrate_for_tests(c: &Connection) {
+    c.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+    migrate(c).unwrap();
+    seed(c).unwrap();
+}
+
 fn migrate(conn: &Connection) -> Res<()> {
     let current = conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).map_err(e)? as usize;
     for (i, sql) in schema::MIGRATIONS.iter().enumerate().skip(current) {

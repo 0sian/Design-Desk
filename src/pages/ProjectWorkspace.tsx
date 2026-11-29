@@ -12,6 +12,44 @@ import { LinkList } from '../components/LinkList';
 import { ProcessEditor } from '../components/ProcessEditor';
 import { Badge, ConfirmButton, Empty, Field, Modal, Select } from '../components/ui';
 
+function ShareContext({ project, onFolder }: { project: Project; onFolder: (f: string) => void }) {
+  const [folder, setFolder] = useState(project.folder);
+  const [msg, setMsg] = useState('');
+
+  const copy = async () => {
+    try {
+      const text = await api.projectSummary(project.id);
+      try { await navigator.clipboard.writeText(text); } catch {
+        // Fallback for webviews that block the async clipboard API.
+        const ta = document.createElement('textarea');
+        ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+      }
+      setMsg('Copied to clipboard.');
+    } catch (e) { setMsg(String(e)); }
+  };
+  const write = async () => {
+    try {
+      onFolder(folder);
+      setMsg(`Written to ${await api.writeProjectContext(project.id, folder)}`);
+    } catch (e) { setMsg(String(e)); }
+  };
+
+  return (
+    <details className="menu">
+      <summary className="btn sm">Share context</summary>
+      <div className="menu-pop wide">
+        <p className="hint">Summarise this project (brief, decisions and reasons, progress) so Claude or anyone else can pick it up without a recap.</p>
+        <button className="btn sm" onClick={copy}>Copy summary</button>
+        <Field label="Project folder" hint="Writes DESIGN-CONTEXT.md here. Add @DESIGN-CONTEXT.md to that repo's CLAUDE.md so Claude reads it every session.">
+          <input value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="~/Projects/my-project" />
+        </Field>
+        <button className="btn sm" disabled={!folder.trim()} onClick={write}>Write DESIGN-CONTEXT.md</button>
+        {msg && <p className="hint">{msg}</p>}
+      </div>
+    </details>
+  );
+}
+
 export function ProjectWorkspace({ id, tab }: { id: number; tab?: string }) {
   const [project, setProject] = useState<Project | null | undefined>(undefined);
   const coverInput = useRef<HTMLInputElement>(null);
@@ -61,6 +99,7 @@ export function ProjectWorkspace({ id, tab }: { id: number; tab?: string }) {
             <Select value={project.category} onChange={(category) => void save({ category })} options={CATEGORIES} />
             <span className="muted small">Created {fmtDate(project.created_at)} · Modified {fmtDate(project.updated_at)}</span>
             <span className="spacer" />
+            <ShareContext project={project} onFolder={(folder) => void save({ folder })} />
             <details className="menu">
               <summary className="btn sm">Sections</summary>
               <div className="menu-pop">

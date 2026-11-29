@@ -33,6 +33,7 @@ export interface Project {
   category: string;
   cover: string | null;
   hidden_sections: string;
+  folder: string;
   brief: string;
   problem: string;
   audience: string;

@@ -64,3 +64,12 @@ pub fn open_url(app: AppHandle, url: String) -> Res<()> {
 pub fn data_location(path: State<DataPath>) -> String {
     path.0.to_string_lossy().to_string()
 }
+
+#[tauri::command]
+pub fn project_summary(db: State<Db>, id: i64) -> Res<String> {
+    crate::summary::project_summary(&*lock(&db)?, id)
+}
+#[tauri::command]
+pub fn write_project_context(db: State<Db>, id: i64, folder: String) -> Res<String> {
+    crate::summary::write_to_folder(&*lock(&db)?, id, &folder)
+}

@@ -18,6 +18,8 @@ export const api = {
   touchProject: (id: number) => invoke<void>('touch_project', { id }),
   getSetting: (key: string) => invoke<string | null>('get_setting', { key }),
   setSetting: (key: string, value: string) => invoke<void>('set_setting', { key, value }),
+  projectSummary: (id: number) => invoke<string>('project_summary', { id }),
+  writeProjectContext: (id: number, folder: string) => invoke<string>('write_project_context', { id, folder }),
   dataLocation: () => invoke<string>('data_location'),
   /** Opens in the system browser. Adds https:// when the scheme is missing. */
   openUrl: (url: string) => invoke<void>('open_url', { url: normalizeUrl(url) }),

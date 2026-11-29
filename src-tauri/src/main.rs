@@ -4,6 +4,7 @@
 mod commands;
 mod db;
 mod schema;
+mod summary;
 
 use tauri::Manager;
 
@@ -32,6 +33,8 @@ fn main() {
             commands::set_setting,
             commands::open_url,
             commands::data_location,
+            commands::project_summary,
+            commands::write_project_context,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Design Desk");
