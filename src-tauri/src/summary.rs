@@ -15,17 +15,51 @@ fn section(out: &mut String, title: &str, body: &str) {
     if !body.trim().is_empty() { out.push_str(&format!("\n## {title}\n\n{}\n", body.trim())); }
 }
 
-fn links(rows: &[Row]) -> String {
+/// Where screenshots go, relative to the folder holding DESIGN-CONTEXT.md.
+const SHOT_DIR: &str = "design-context/screenshots";
+
+/// Decodes a `data:image/...;base64,...` URL into (extension, bytes).
+fn decode_data_url(url: &str) -> Option<(&'static str, Vec<u8>)> {
+    use base64::Engine;
+    let rest = url.strip_prefix("data:image/")?;
+    let (kind, data) = rest.split_once(";base64,")?;
+    let ext = match kind { "png" => "png", "jpeg" | "jpg" => "jpg", "webp" => "webp", "gif" => "gif", _ => return None };
+    Some((ext, base64::engine::general_purpose::STANDARD.decode(data).ok()?))
+}
+
+fn slug(t: &str) -> String {
+    let s: String = t.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
+    let s = s.split('-').filter(|x| !x.is_empty()).collect::<Vec<_>>().join("-");
+    s.chars().take(40).collect::<String>().trim_matches('-').to_string()
+}
+
+/// Describes a link's screenshot. With `out` set, writes the image file and gives its path.
+fn shot_note(l: &Row, out: Option<&std::path::Path>) -> String {
+    if s(l, "screenshot").is_empty() { return String::new(); }
+    let Some(root) = out else { return " [screenshot attached in Design Desk; use Write DESIGN-CONTEXT.md to export it as a file]".into() };
+    let Some((ext, bytes)) = decode_data_url(s(l, "screenshot")) else { return String::new() };
+    let id = l.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
+    let name = format!("{id}-{}.{ext}", slug(if s(l, "title").is_empty() { "link" } else { s(l, "title") }));
+    let dir = root.join(SHOT_DIR);
+    if std::fs::create_dir_all(&dir).is_err() || std::fs::write(dir.join(&name), bytes).is_err() { return String::new(); }
+    format!(" [screenshot: {SHOT_DIR}/{name}]")
+}
+
+fn links(rows: &[Row], out: Option<&std::path::Path>) -> String {
     rows.iter().map(|l| {
         let title = if s(l, "title").is_empty() { s(l, "url") } else { s(l, "title") };
         let mut line = if s(l, "url").is_empty() { format!("- {title}") } else { format!("- [{title}]({})", s(l, "url")) };
         if !s(l, "type").is_empty() { line += &format!(" ({})", s(l, "type")); }
         if !s(l, "note").is_empty() { line += &format!(": {}", s(l, "note")); }
+        line += &shot_note(l, out);
         line
     }).collect::<Vec<_>>().join("\n")
 }
 
-pub fn project_summary(conn: &Connection, id: i64) -> Res<String> {
+pub fn project_summary(conn: &Connection, id: i64) -> Res<String> { build(conn, id, None) }
+
+/// `shots`: folder to write screenshot files into (None = just note that they exist).
+fn build(conn: &Connection, id: i64, shots: Option<&std::path::Path>) -> Res<String> {
     let p = db::list(conn, "projects", filter(&[("id", id.into())]), None)?
         .into_iter().next().ok_or("project not found")?;
     let hidden: Vec<&str> = s(&p, "hidden_sections").split(',').filter(|x| !x.is_empty()).collect();
@@ -46,7 +80,7 @@ pub fn project_summary(conn: &Connection, id: i64) -> Res<String> {
         if !s(&p, "research_notes").is_empty() { r += &format!("### Research notes\n\n{}\n\n", s(&p, "research_notes")); }
         if !s(&p, "competitor_analysis").is_empty() { r += &format!("### Competitor analysis\n\n{}\n\n", s(&p, "competitor_analysis")); }
         let l = db::list(conn, "project_links", filter(&[("project_id", id.into()), ("kind", "research".into())]), Some(vec!["created_at".into()]))?;
-        if !l.is_empty() { r += &format!("### References\n\n{}\n", links(&l)); }
+        if !l.is_empty() { r += &format!("### References\n\n{}\n", links(&l, shots)); }
         section(&mut out, "Research", &r);
     }
 
@@ -79,7 +113,7 @@ pub fn project_summary(conn: &Connection, id: i64) -> Res<String> {
 
     if shown("assets") {
         let l = db::list(conn, "project_links", filter(&[("project_id", id.into()), ("kind", "asset".into())]), Some(vec!["created_at".into()]))?;
-        if !l.is_empty() { section(&mut out, "Assets and references", &links(&l)); }
+        if !l.is_empty() { section(&mut out, "Assets and references", &links(&l, shots)); }
     }
 
     if shown("reflection") {
@@ -101,7 +135,9 @@ pub fn write_to_folder(conn: &Connection, id: i64, folder: &str) -> Res<String> 
     let dir = std::path::Path::new(&expanded);
     if f.is_empty() || !dir.is_dir() { return Err(format!("'{f}' is not an existing folder")); }
     let path = dir.join("DESIGN-CONTEXT.md");
-    std::fs::write(&path, project_summary(conn, id)?).map_err(|e| e.to_string())?;
+    // Screenshots are regenerated each export, so clear out stale ones first.
+    let _ = std::fs::remove_dir_all(dir.join(SHOT_DIR));
+    std::fs::write(&path, build(conn, id, Some(dir))?).map_err(|e| e.to_string())?;
     Ok(path.to_string_lossy().to_string())
 }
 
@@ -138,6 +174,26 @@ mod tests {
         assert!(std::fs::read_to_string(&path).unwrap().starts_with("# X"));
         assert!(write_to_folder(&c, id, "/definitely/not/a/folder").is_err());
         assert!(write_to_folder(&c, id, "").is_err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn screenshots_become_files_with_paths() {
+        let mut c = Connection::open_in_memory().unwrap();
+        db::migrate_for_tests(&c);
+        let p = db::create_project(&mut c, serde_json::json!({"name":"S"}).as_object().unwrap().clone(), false).unwrap();
+        let id = p["id"].as_i64().unwrap();
+        // 1x1 PNG
+        let png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+        db::insert(&c, "project_links", serde_json::json!({"project_id":id,"kind":"research","title":"Lando card!","url":"https://x.test","screenshot":png}).as_object().unwrap().clone()).unwrap();
+        assert!(project_summary(&c, id).unwrap().contains("screenshot attached in Design Desk"));
+        let dir = std::env::temp_dir().join(format!("dd-shot-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        write_to_folder(&c, id, dir.to_str().unwrap()).unwrap();
+        let md = std::fs::read_to_string(dir.join("DESIGN-CONTEXT.md")).unwrap();
+        let rel = md.split("[screenshot: ").nth(1).unwrap().split(']').next().unwrap();
+        assert!(rel.ends_with("-lando-card.png"), "{rel}");
+        assert!(std::fs::read(dir.join(rel)).unwrap().starts_with(&[0x89, b'P', b'N', b'G']));
         std::fs::remove_dir_all(dir).unwrap();
     }
 }
