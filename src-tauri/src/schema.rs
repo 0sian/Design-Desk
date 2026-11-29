@@ -107,6 +107,8 @@ pub const MIGRATIONS: &[&str] = &[
     ",
     // v2: optional linked folder for exporting project context
     "ALTER TABLE projects ADD COLUMN folder TEXT NOT NULL DEFAULT '';",
+    // v3: optional screenshot (data URL) attached to a link
+    "ALTER TABLE project_links ADD COLUMN screenshot TEXT NOT NULL DEFAULT '';",
 ];
 
 /// (stage, items) used to seed the reusable template on first run.

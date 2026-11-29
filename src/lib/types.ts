@@ -59,6 +59,7 @@ export interface ProjectLink {
   title: string;
   url: string;
   note: string;
+  screenshot: string;
   created_at: string;
 }
 
