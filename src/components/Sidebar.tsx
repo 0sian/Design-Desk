@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
+import { syncSummary, useSyncStatus } from '../lib/hooks';
 
 const NAV = [
   { to: '/', label: 'Dashboard' },
@@ -13,6 +14,7 @@ const NAV = [
 export function Sidebar({ path }: { path: string }) {
   const [theme, setTheme] = useState(document.documentElement.dataset.theme ?? 'light');
   const [where, setWhere] = useState('');
+  const sync = useSyncStatus();
   useEffect(() => { void api.dataLocation().then(setWhere); }, []);
 
   const toggle = () => {
@@ -34,7 +36,9 @@ export function Sidebar({ path }: { path: string }) {
       </nav>
       <div className="sidebar-foot">
         <button className="btn ghost sm" onClick={toggle}>{theme === 'dark' ? 'Light theme' : 'Dark theme'}</button>
-        <span className="hint" title={where}>Data stays on this computer</span>
+        <a href="#/sync" className={`sync-pill ${sync?.state ?? 'off'}`} title={sync?.message || `Data file: ${where}`}>
+          <i aria-hidden="true" />{syncSummary(sync)}
+        </a>
       </div>
     </aside>
   );

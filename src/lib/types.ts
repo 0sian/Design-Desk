@@ -108,3 +108,13 @@ export interface Note {
   created_at: string;
   updated_at: string;
 }
+
+export interface SyncStatus {
+  state: 'off' | 'syncing' | 'ok' | 'offline' | 'error';
+  message: string;
+  server_url: string | null;
+  /** Seconds since 1970, as a string. */
+  last_synced: string | null;
+  /** Rows with changes the server doesn't have yet. */
+  pending: number;
+}

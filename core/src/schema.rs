@@ -109,6 +109,32 @@ pub const MIGRATIONS: &[&str] = &[
     "ALTER TABLE projects ADD COLUMN folder TEXT NOT NULL DEFAULT '';",
     // v3: optional screenshot (data URL) attached to a link
     "ALTER TABLE project_links ADD COLUMN screenshot TEXT NOT NULL DEFAULT '';",
+    // v4: sync bookkeeping (see sync.rs)
+    "
+    -- Local changes not yet sent to the server. col '' means the row was deleted.
+    CREATE TABLE _outbox (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT,
+        tbl TEXT NOT NULL,
+        row_id TEXT NOT NULL,
+        col TEXT NOT NULL,
+        ts INTEGER NOT NULL
+    );
+    -- While a row named 'applying' exists, changes are coming from the server and are not recorded.
+    CREATE TABLE _flags (name TEXT PRIMARY KEY);
+    -- Sync settings and progress for this device: server_url, token, since.
+    CREATE TABLE _sync (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    -- Server only: when each field was last edited and the sequence number of that write.
+    -- col '' is a deleted row (a tombstone).
+    CREATE TABLE _meta (
+        tbl TEXT NOT NULL,
+        row_id TEXT NOT NULL,
+        col TEXT NOT NULL,
+        ts INTEGER NOT NULL,
+        seq INTEGER NOT NULL,
+        PRIMARY KEY (tbl, row_id, col)
+    );
+    CREATE INDEX _meta_seq ON _meta(seq);
+    ",
 ];
 
 /// (stage, items) used to seed the reusable template on first run.

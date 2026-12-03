@@ -1,4 +1,5 @@
-use crate::db::{self, Db, Res, Row};
+use design_desk_core::db::{self, Db, Res, Row};
+use crate::sync_client::{self, Syncer};
 use tauri::{AppHandle, State};
 use tauri_plugin_opener::OpenerExt;
 
@@ -13,40 +14,54 @@ pub fn db_list(db: State<Db>, table: String, filter: Option<Row>, order: Option<
     db::list(&*lock(&db)?, &table, filter, order)
 }
 #[tauri::command]
-pub fn db_insert(db: State<Db>, table: String, values: Row) -> Res<Row> {
-    db::insert(&*lock(&db)?, &table, values)
+pub fn db_insert(db: State<Db>, sync: State<Syncer>, table: String, values: Row) -> Res<Row> {
+    let out = db::insert(&*lock(&db)?, &table, values);
+    sync.poke();
+    out
 }
 #[tauri::command]
-pub fn db_update(db: State<Db>, table: String, id: i64, values: Row) -> Res<Row> {
-    db::update(&*lock(&db)?, &table, id, values)
+pub fn db_update(db: State<Db>, sync: State<Syncer>, table: String, id: i64, values: Row) -> Res<Row> {
+    let out = db::update(&*lock(&db)?, &table, id, values);
+    sync.poke();
+    out
 }
 #[tauri::command]
-pub fn db_delete(db: State<Db>, table: String, id: i64) -> Res<()> {
-    db::delete(&*lock(&db)?, &table, id)
+pub fn db_delete(db: State<Db>, sync: State<Syncer>, table: String, id: i64) -> Res<()> {
+    let out = db::delete(&*lock(&db)?, &table, id);
+    sync.poke();
+    out
 }
 #[tauri::command]
 pub fn list_projects(db: State<Db>) -> Res<Vec<Row>> {
     db::list_projects(&*lock(&db)?)
 }
 #[tauri::command]
-pub fn create_project(db: State<Db>, values: Row, use_template: bool) -> Res<Row> {
-    db::create_project(&mut *lock(&db)?, values, use_template)
+pub fn create_project(db: State<Db>, sync: State<Syncer>, values: Row, use_template: bool) -> Res<Row> {
+    let out = db::create_project(&mut *lock(&db)?, values, use_template);
+    sync.poke();
+    out
 }
 #[tauri::command]
-pub fn apply_template(db: State<Db>, project_id: i64) -> Res<()> {
-    db::apply_template(&*lock(&db)?, project_id)
+pub fn apply_template(db: State<Db>, sync: State<Syncer>, project_id: i64) -> Res<()> {
+    let out = db::apply_template(&*lock(&db)?, project_id);
+    sync.poke();
+    out
 }
 #[tauri::command]
-pub fn touch_project(db: State<Db>, id: i64) -> Res<()> {
-    db::touch_project(&*lock(&db)?, id)
+pub fn touch_project(db: State<Db>, sync: State<Syncer>, id: i64) -> Res<()> {
+    let out = db::touch_project(&*lock(&db)?, id);
+    sync.poke();
+    out
 }
 #[tauri::command]
 pub fn get_setting(db: State<Db>, key: String) -> Res<Option<String>> {
     db::get_setting(&*lock(&db)?, &key)
 }
 #[tauri::command]
-pub fn set_setting(db: State<Db>, key: String, value: String) -> Res<()> {
-    db::set_setting(&*lock(&db)?, &key, &value)
+pub fn set_setting(db: State<Db>, sync: State<Syncer>, key: String, value: String) -> Res<()> {
+    let out = db::set_setting(&*lock(&db)?, &key, &value);
+    sync.poke();
+    out
 }
 
 /// Opens a link in the system browser. Only web/mail links are allowed.
@@ -72,4 +87,21 @@ pub fn project_summary(db: State<Db>, id: i64) -> Res<String> {
 #[tauri::command]
 pub fn write_project_context(db: State<Db>, id: i64, folder: String) -> Res<String> {
     crate::summary::write_to_folder(&*lock(&db)?, id, &folder)
+}
+
+#[tauri::command]
+pub fn sync_status(app: AppHandle) -> sync_client::Status {
+    sync_client::status(&app)
+}
+#[tauri::command]
+pub async fn sync_connect(app: AppHandle, url: String, token: String, replace_local: bool) -> Res<sync_client::Connected> {
+    sync_client::connect(&app, url, token, replace_local).await
+}
+#[tauri::command]
+pub fn sync_disconnect(app: AppHandle) -> Res<()> {
+    sync_client::disconnect(&app)
+}
+#[tauri::command]
+pub fn sync_now(sync: State<Syncer>) {
+    sync.poke();
 }

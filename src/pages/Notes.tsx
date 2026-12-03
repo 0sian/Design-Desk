@@ -66,7 +66,11 @@ function NoteEditor({ note, onSaved, onChanged, onDeleted }: {
   note: Note; onSaved: (n: Note) => void; onChanged: () => void; onDeleted: () => void;
 }) {
   const [f, setF] = useState({ title: note.title, body: note.body, tags: note.tags });
-  const flush = useAutosave(f, { title: note.title, body: note.body, tags: note.tags }, async (v) => onSaved(await db.update<Note>('notes', note.id, v)));
+  const flush = useAutosave(
+    f, { title: note.title, body: note.body, tags: note.tags },
+    async (v) => onSaved(await db.update<Note>('notes', note.id, v)),
+    700, (v) => { setF(v); return true; },
+  );
   const pin = async () => { onSaved(await db.update<Note>('notes', note.id, { pinned: !note.pinned })); onChanged(); };
 
   return (

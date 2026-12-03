@@ -1,0 +1,29 @@
+# Run from the repository root:  docker compose -f server/docker-compose.yml up -d --build
+# Needs a .env next to this file with DD_TOKEN=<secret> (openssl rand -hex 32).
+# Put HTTPS in front of it (Caddy etc.): devices send the token with every request.
+services:
+  design-desk:
+    build:
+      context: ..
+      dockerfile: server/Dockerfile
+    image: design-desk-server:latest
+    container_name: design-desk
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "127.0.0.1:8097:8080"
+    volumes:
+      # A named volume starts out owned by the image's non-root user, so it is writable.
+      # Daily copies of the database go to /data/backups (last 14 kept).
+      - design-desk-data:/data
+    tmpfs:
+      - /tmp
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    mem_limit: 128m
+    cpus: 0.5
+
+volumes:
+  design-desk-data:

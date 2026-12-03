@@ -2,9 +2,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
-mod db;
-mod schema;
 mod summary;
+mod sync_client;
+
+use design_desk_core::db;
 
 use tauri::Manager;
 
@@ -18,6 +19,8 @@ fn main() {
             let conn = db::open(&path)?;
             app.manage(db::Db(std::sync::Mutex::new(conn)));
             app.manage(commands::DataPath(path));
+            app.manage(sync_client::Syncer::new());
+            sync_client::start(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -35,6 +38,10 @@ fn main() {
             commands::data_location,
             commands::project_summary,
             commands::write_project_context,
+            commands::sync_status,
+            commands::sync_connect,
+            commands::sync_disconnect,
+            commands::sync_now,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Design Desk");

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
+import { useDataVersion } from '../lib/hooks';
 import { navigate } from '../lib/router';
 import { CATEGORIES, STATUSES, type Project } from '../lib/types';
 import { fmtDate } from '../lib/util';
@@ -13,7 +14,8 @@ export function ProjectsPage({ openNew }: { openNew: boolean }) {
   const [q, setQ] = useState('');
   const [creating, setCreating] = useState(openNew);
 
-  useEffect(() => { void api.listProjects().then(setProjects); }, []);
+  const version = useDataVersion();
+  useEffect(() => { void api.listProjects().then(setProjects); }, [version]);
   useEffect(() => { if (openNew) navigate('/projects', true); }, [openNew]);
 
   const shown = (projects ?? []).filter((p) =>

@@ -1,7 +1,7 @@
 //! Turns a project into one markdown document: enough context for someone (or Claude)
 //! to understand what the project is for, what has been decided and why.
 
-use crate::db::{self, Res, Row};
+use design_desk_core::db::{self, Res, Row};
 use rusqlite::Connection;
 use serde_json::{Map, Value};
 
@@ -147,8 +147,7 @@ mod tests {
 
     #[test]
     fn summary_has_context_and_skips_hidden_and_empty() {
-        let mut c = Connection::open_in_memory().unwrap();
-        db::migrate_for_tests(&c);
+        let mut c = db::open_in_memory().unwrap();
         let v = |j: Value| j.as_object().unwrap().clone();
         let p = db::create_project(&mut c, v(serde_json::json!({"name":"Cafe","brief":"A site","hidden_sections":"reflection","reflect_well":"secret"})), true).unwrap();
         let id = p["id"].as_i64().unwrap();
@@ -164,8 +163,7 @@ mod tests {
 
     #[test]
     fn writes_file_and_rejects_bad_folder() {
-        let mut c = Connection::open_in_memory().unwrap();
-        db::migrate_for_tests(&c);
+        let mut c = db::open_in_memory().unwrap();
         let p = db::create_project(&mut c, serde_json::json!({"name":"X"}).as_object().unwrap().clone(), false).unwrap();
         let id = p["id"].as_i64().unwrap();
         let dir = std::env::temp_dir().join(format!("dd-test-{}", std::process::id()));
@@ -179,8 +177,7 @@ mod tests {
 
     #[test]
     fn screenshots_become_files_with_paths() {
-        let mut c = Connection::open_in_memory().unwrap();
-        db::migrate_for_tests(&c);
+        let mut c = db::open_in_memory().unwrap();
         let p = db::create_project(&mut c, serde_json::json!({"name":"S"}).as_object().unwrap().clone(), false).unwrap();
         let id = p["id"].as_i64().unwrap();
         // 1x1 PNG

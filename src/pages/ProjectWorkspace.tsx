@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, db } from '../lib/api';
 import { navigate } from '../lib/router';
-import { useRows } from '../lib/hooks';
+import { useDataVersion, useRows } from '../lib/hooks';
 import {
   ASSET_TYPES, CATEGORIES, DECISION_AREAS, RESEARCH_LINK_TYPES, SECTIONS, STATUSES,
   type Decision, type Project,
@@ -54,10 +54,11 @@ export function ProjectWorkspace({ id, tab }: { id: number; tab?: string }) {
   const [project, setProject] = useState<Project | null | undefined>(undefined);
   const coverInput = useRef<HTMLInputElement>(null);
 
+  const version = useDataVersion();
   useEffect(() => {
     void db.list<Project>('projects', { id }).then((r) => setProject(r[0] ?? null));
-    void api.touchProject(id);
-  }, [id]);
+  }, [id, version]);
+  useEffect(() => { void api.touchProject(id); }, [id]);
 
   if (project === undefined) return <div className="page" />;
   if (project === null) {

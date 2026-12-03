@@ -10,7 +10,11 @@ export function AutoText({
 }) {
   const [v, setV] = useState(value);
   const ref = useRef<HTMLTextAreaElement>(null);
-  const flush = useAutosave(v, value, onSave);
+  const flush = useAutosave(v, value, onSave, 700, (x) => {
+    if (document.activeElement === ref.current) return false;
+    setV(x);
+    return true;
+  });
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -31,9 +35,15 @@ export function AutoText({
 /** Single-line text that saves on blur/Enter and debounces while typing. */
 export function AutoLine({ value, onSave, className = '', placeholder }: { value: string; onSave: (v: string) => void; className?: string; placeholder?: string }) {
   const [v, setV] = useState(value);
-  const flush = useAutosave(v, value, (x) => { if (x.trim()) onSave(x.trim()); });
+  const ref = useRef<HTMLInputElement>(null);
+  const flush = useAutosave(v, value, (x) => { if (x.trim()) onSave(x.trim()); }, 700, (x) => {
+    if (document.activeElement === ref.current) return false;
+    setV(x);
+    return true;
+  });
   return (
     <input
+      ref={ref}
       className={className}
       value={v}
       placeholder={placeholder}

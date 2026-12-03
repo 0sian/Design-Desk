@@ -21,22 +21,36 @@ const TABLES: &[&str] = &[
 ];
 const NOW: &str = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 
-fn e<T: ToString>(err: T) -> String { err.to_string() }
+/// SQL for a new row id: random, in 1..=2^52 so it is still an exact number in JavaScript.
+/// Random rather than counting up so two devices adding rows offline never pick the same id.
+pub const NEW_ID: &str = "((random() & 4503599627370495) + 1)";
 
+pub(crate) fn e<T: ToString>(err: T) -> String { err.to_string() }
+
+/// Opens the app's database: migrations, change tracking for sync, and the starter content.
 pub fn open(path: &Path) -> Res<Connection> {
     let conn = Connection::open(path).map_err(e)?;
     conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;").map_err(e)?;
-    migrate(&conn)?;
-    seed(&conn)?;
+    prepare(&conn)?;
     Ok(conn)
 }
 
-#[cfg(test)]
-pub fn migrate_for_tests(c: &Connection) {
-    c.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
-    migrate(c).unwrap();
-    seed(c).unwrap();
+/// An in-memory database set up exactly like the app's, for tests.
+pub fn open_in_memory() -> Res<Connection> {
+    let conn = Connection::open_in_memory().map_err(e)?;
+    conn.execute_batch("PRAGMA foreign_keys=ON;").map_err(e)?;
+    prepare(&conn)?;
+    Ok(conn)
 }
+
+fn prepare(conn: &Connection) -> Res<()> {
+    migrate(conn)?;
+    crate::sync::install_triggers(conn)?;
+    seed(conn)
+}
+
+/// Schema only, no starter content and no change tracking: what the server stores.
+pub(crate) fn migrate_only(conn: &Connection) -> Res<()> { migrate(conn) }
 
 fn migrate(conn: &Connection) -> Res<()> {
     let current = conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).map_err(e)? as usize;
@@ -52,15 +66,15 @@ fn seed(conn: &Connection) -> Res<()> {
         .unwrap_or(false);
     if seeded { return Ok(()); }
     for (si, (stage, items)) in schema::DEFAULT_PROCESS.iter().enumerate() {
-        conn.execute("INSERT INTO process_stages (project_id,name,position) VALUES (NULL,?,?)", (stage, si as i64)).map_err(e)?;
+        conn.execute(&format!("INSERT INTO process_stages (id,project_id,name,position) VALUES ({NEW_ID},NULL,?,?)"), (stage, si as i64)).map_err(e)?;
         let sid = conn.last_insert_rowid();
         for (ii, t) in items.iter().enumerate() {
-            conn.execute("INSERT INTO process_items (stage_id,project_id,text,position) VALUES (?,NULL,?,?)", (sid, t, ii as i64)).map_err(e)?;
+            conn.execute(&format!("INSERT INTO process_items (id,stage_id,project_id,text,position) VALUES ({NEW_ID},?,NULL,?,?)"), (sid, t, ii as i64)).map_err(e)?;
         }
     }
     for (name, url, cat, desc, notes) in schema::STARTER_RESOURCES {
         conn.execute(
-            &format!("INSERT INTO resources (name,url,category,description,notes,created_at,updated_at) VALUES (?,?,?,?,?,{NOW},{NOW})"),
+            &format!("INSERT INTO resources (id,name,url,category,description,notes,created_at,updated_at) VALUES ({NEW_ID},?,?,?,?,?,{NOW},{NOW})"),
             (name, url, cat, desc, notes),
         ).map_err(e)?;
     }
@@ -74,13 +88,13 @@ fn table(name: &str) -> Res<&'static str> {
     TABLES.iter().copied().find(|t| *t == name).ok_or_else(|| format!("unknown table: {name}"))
 }
 
-fn columns(conn: &Connection, table: &str) -> Res<Vec<String>> {
+pub(crate) fn columns(conn: &Connection, table: &str) -> Res<Vec<String>> {
     let mut stmt = conn.prepare(&format!("PRAGMA table_info({table})")).map_err(e)?;
     let cols = stmt.query_map([], |r| r.get::<_, String>(1)).map_err(e)?.collect::<Result<Vec<_>, _>>().map_err(e)?;
     Ok(cols)
 }
 
-fn to_sql(v: &Value) -> Sql {
+pub(crate) fn to_sql(v: &Value) -> Sql {
     match v {
         Value::Null => Sql::Null,
         Value::Bool(b) => Sql::Integer(*b as i64),
@@ -172,6 +186,7 @@ pub fn insert(conn: &Connection, tbl: &str, values: Row) -> Res<Row> {
         if !cols.contains(k) { return Err(format!("unknown column: {k}")); }
         names.push(k.clone()); exprs.push("?".to_string()); params.push(to_sql(v));
     }
+    names.push("id".into()); exprs.push(NEW_ID.into());
     for ts in ["created_at", "updated_at"] {
         if cols.iter().any(|c| c == ts) && !values.contains_key(ts) {
             names.push(ts.into()); exprs.push(NOW.into());
@@ -230,11 +245,11 @@ pub fn apply_template(conn: &Connection, project_id: i64) -> Res<()> {
     for st in stages {
         let sid = st["id"].as_i64().unwrap_or(0);
         let pos = st["position"].as_i64().unwrap_or(0) + offset;
-        conn.execute("INSERT INTO process_stages (project_id,name,position) VALUES (?,?,?)", (project_id, st["name"].as_str().unwrap_or(""), pos)).map_err(e)?;
+        conn.execute(&format!("INSERT INTO process_stages (id,project_id,name,position) VALUES ({NEW_ID},?,?,?)"), (project_id, st["name"].as_str().unwrap_or(""), pos)).map_err(e)?;
         let new_sid = conn.last_insert_rowid();
         conn.execute(
-            "INSERT INTO process_items (stage_id,project_id,text,done,position)
-             SELECT ?,?,text,0,position FROM process_items WHERE stage_id=? ORDER BY position",
+            &format!("INSERT INTO process_items (id,stage_id,project_id,text,done,position)
+             SELECT {NEW_ID},?,?,text,0,position FROM process_items WHERE stage_id=? ORDER BY position"),
             (new_sid, project_id, sid),
         ).map_err(e)?;
     }
@@ -268,13 +283,7 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    fn mem() -> Connection {
-        let c = Connection::open_in_memory().unwrap();
-        c.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
-        migrate(&c).unwrap();
-        seed(&c).unwrap();
-        c
-    }
+    fn mem() -> Connection { open_in_memory().unwrap() }
     fn row(v: Value) -> Row { v.as_object().unwrap().clone() }
 
     #[test]
@@ -327,6 +336,16 @@ mod tests {
         assert!(list(&c, "notes", None, Some(vec!["id; DROP TABLE notes".into()])).is_err());
         assert!(insert(&c, "notes", row(json!({"nope": 1}))).is_err());
         assert!(update(&c, "notes", 1, row(json!({"x y": 1}))).is_err());
+    }
+
+    #[test]
+    fn new_ids_are_random_and_safe_in_javascript() {
+        let c = mem();
+        let ids: Vec<i64> = (0..50).map(|i| insert(&c, "notes", row(json!({"title": i.to_string()}))).unwrap()["id"].as_i64().unwrap()).collect();
+        assert!(ids.iter().all(|&id| id > 0 && id <= 1 << 52));
+        let mut uniq = ids.clone(); uniq.sort(); uniq.dedup();
+        assert_eq!(uniq.len(), ids.len());
+        assert!(ids.iter().any(|&id| id > 1_000_000), "ids should not be sequential");
     }
 
     #[test]

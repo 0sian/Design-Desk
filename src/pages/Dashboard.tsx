@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, db } from '../lib/api';
+import { useDataVersion } from '../lib/hooks';
 import { navigate } from '../lib/router';
 import type { Project, Resource } from '../lib/types';
 import { fmtDate } from '../lib/util';
@@ -36,11 +37,12 @@ export function Dashboard() {
   const [quick, setQuick] = useState<string | null>(null);
   const [newProject, setNewProject] = useState(false);
 
+  const version = useDataVersion();
   useEffect(() => {
     void api.listProjects().then(setProjects);
     void db.list<Resource>('resources', { starred: 1 }, ['name']).then(setStarred);
     void api.getSetting('quick_notes').then((v) => setQuick(v ?? ''));
-  }, []);
+  }, [version]);
 
   const active = projects?.filter((p) => p.status === 'In Progress' || p.status === 'Planning') ?? [];
   const recent = (projects ?? [])

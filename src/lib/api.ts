@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { Project } from './types';
+import { listen } from '@tauri-apps/api/event';
+import type { Project, SyncStatus } from './types';
 
 type Values = Record<string, unknown>;
 
@@ -23,6 +24,18 @@ export const api = {
   dataLocation: () => invoke<string>('data_location'),
   /** Opens in the system browser. Adds https:// when the scheme is missing. */
   openUrl: (url: string) => invoke<void>('open_url', { url: normalizeUrl(url) }),
+};
+
+export const syncApi = {
+  status: () => invoke<SyncStatus>('sync_status'),
+  /** `replaceLocal`: go ahead even though this device has its own data (it is backed up first). */
+  connect: (url: string, token: string, replaceLocal = false) =>
+    invoke<{ action: 'uploaded' | 'downloaded' | 'needs_confirm'; backup: string | null }>('sync_connect', { url, token, replaceLocal }),
+  disconnect: () => invoke<void>('sync_disconnect'),
+  now: () => invoke<void>('sync_now'),
+  onStatus: (f: (s: SyncStatus) => void) => listen<SyncStatus>('dd://sync-status', (e) => f(e.payload)),
+  /** Fires when a sync brought in changes from another device. */
+  onChanged: (f: () => void) => listen('dd://changed', () => f()),
 };
 
 export function normalizeUrl(url: string): string {

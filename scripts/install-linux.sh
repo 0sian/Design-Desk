@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-BIN=src-tauri/target/release/design-desk
+BIN=target/release/design-desk
 [ -x "$BIN" ] || { echo "No release build found. Run: npm run build" >&2; exit 1; }
 
 install -Dm755 "$BIN" "$HOME/.local/bin/design-desk"

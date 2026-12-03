@@ -1,0 +1,10 @@
+[package]
+name = "design-desk-core"
+version = "0.1.0"
+edition = "2024"
+description = "Design Desk's data layer: schema, generic CRUD and sync, shared by the app and the server."
+
+[dependencies]
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

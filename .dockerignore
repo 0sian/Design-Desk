@@ -1,0 +1,13 @@
+# Only core/ and server/ (plus the workspace files) are needed to build the server.
+target
+src-tauri
+src
+dist
+node_modules
+docs
+scripts
+.git
+data
+*.db
+*.db-*
+.env
