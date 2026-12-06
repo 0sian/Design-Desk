@@ -44,6 +44,7 @@ export function ConfirmButton({ onConfirm, label = 'Delete', className = '' }: {
   }, [armed]);
   return (
     <button
+      type="button"
       className={`btn sm ${armed ? 'danger' : 'ghost'} ${className}`}
       onClick={() => (armed ? onConfirm() : setArmed(true))}
     >
